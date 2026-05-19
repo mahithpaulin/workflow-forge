@@ -3,13 +3,25 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Workflow Forge API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: workflows
+    description: Workflow management
+  - name: workflow-runs
+    description: Workflow execution and run history
+  - name: connectors
+    description: Integration connectors
+  - name: agents
+    description: AI agent chat and planning
+  - name: dashboard
+    description: Dashboard summaries and analytics
+  - name: openai
+    description: OpenAI AI chat operations
 paths:
   /healthz:
     get:
@@ -24,6 +36,573 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /workflows:
+    get:
+      operationId: listWorkflows
+      tags: [workflows]
+      summary: List all workflows
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, draft, archived]
+      responses:
+        "200":
+          description: List of workflows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Workflow"
+    post:
+      operationId: createWorkflow
+      tags: [workflows]
+      summary: Create a new workflow from natural language intent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowInput"
+      responses:
+        "201":
+          description: Created workflow with AI-generated plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workflow"
+
+  /workflows/{id}:
+    get:
+      operationId: getWorkflow
+      tags: [workflows]
+      summary: Get a workflow with full run history
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Workflow with run history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowWithRuns"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    patch:
+      operationId: updateWorkflow
+      tags: [workflows]
+      summary: Update workflow metadata or graph
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowUpdate"
+      responses:
+        "200":
+          description: Updated workflow
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workflow"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    delete:
+      operationId: deleteWorkflow
+      tags: [workflows]
+      summary: Delete a workflow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /workflows/{id}/run:
+    post:
+      operationId: runWorkflow
+      tags: [workflow-runs]
+      summary: Execute a workflow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkflowRunInput"
+      responses:
+        "201":
+          description: Workflow run started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRun"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /workflows/{id}/repair:
+    post:
+      operationId: repairWorkflow
+      tags: [workflow-runs]
+      summary: Trigger AI repair on a failed workflow run
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepairInput"
+      responses:
+        "200":
+          description: Repair result with patch applied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepairResult"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /workflows/{id}/duplicate:
+    post:
+      operationId: duplicateWorkflow
+      tags: [workflows]
+      summary: Duplicate an existing workflow
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "201":
+          description: Duplicated workflow
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Workflow"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /runs:
+    get:
+      operationId: listRuns
+      tags: [workflow-runs]
+      summary: List all workflow runs (recent activity)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, running, completed, failed, repaired]
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of workflow runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkflowRunWithWorkflow"
+
+  /runs/{id}:
+    get:
+      operationId: getRun
+      tags: [workflow-runs]
+      summary: Get a specific workflow run with logs
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Workflow run with agent logs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowRunWithLogs"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+
+  /connectors:
+    get:
+      operationId: listConnectors
+      tags: [connectors]
+      summary: List all available connectors
+      responses:
+        "200":
+          description: List of connectors
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Connector"
+    post:
+      operationId: createConnector
+      tags: [connectors]
+      summary: Register a new connector
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectorInput"
+      responses:
+        "201":
+          description: Created connector
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connector"
+
+  /connectors/{id}:
+    get:
+      operationId: getConnector
+      tags: [connectors]
+      summary: Get connector details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Connector details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connector"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+    patch:
+      operationId: updateConnector
+      tags: [connectors]
+      summary: Update connector configuration
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectorUpdate"
+      responses:
+        "200":
+          description: Updated connector
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connector"
+    delete:
+      operationId: deleteConnector
+      tags: [connectors]
+      summary: Delete a connector
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /connectors/{id}/test:
+    post:
+      operationId: testConnector
+      tags: [connectors]
+      summary: Test connector connectivity
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Test result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConnectorTestResult"
+
+  /agent/chat:
+    post:
+      operationId: agentChat
+      tags: [agents]
+      summary: Conversational workflow builder — describe intent and get a plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentChatInput"
+      responses:
+        "200":
+          description: SSE stream of agent response chunks
+          content:
+            text/event-stream: {}
+
+  /agent/plan:
+    post:
+      operationId: agentPlan
+      tags: [agents]
+      summary: Generate a structured workflow plan from natural language
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AgentPlanInput"
+      responses:
+        "200":
+          description: Structured workflow plan with DAG
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkflowPlan"
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get platform-wide summary stats
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/activity:
+    get:
+      operationId: getRecentActivity
+      tags: [dashboard]
+      summary: Get recent workflow run activity feed
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Recent activity items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityItem"
+
+  /dashboard/repair-history:
+    get:
+      operationId: getRepairHistory
+      tags: [dashboard]
+      summary: Get repair history with patch details
+      responses:
+        "200":
+          description: Repair history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RepairHistoryItem"
+
+  /openai/conversations:
+    get:
+      operationId: listOpenaiConversations
+      tags: [openai]
+      summary: List all conversations
+      responses:
+        "200":
+          description: List of conversations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OpenaiConversation"
+    post:
+      operationId: createOpenaiConversation
+      tags: [openai]
+      summary: Create a new conversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenaiConversationInput"
+      responses:
+        "201":
+          description: Created conversation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenaiConversation"
+
+  /openai/conversations/{id}:
+    get:
+      operationId: getOpenaiConversation
+      tags: [openai]
+      summary: Get conversation with messages
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Conversation with messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenaiConversationWithMessages"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenaiError"
+    delete:
+      operationId: deleteOpenaiConversation
+      tags: [openai]
+      summary: Delete a conversation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpenaiError"
+
+  /openai/conversations/{id}/messages:
+    get:
+      operationId: listOpenaiMessages
+      tags: [openai]
+      summary: List messages in a conversation
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of messages
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OpenaiMessage"
+    post:
+      operationId: sendOpenaiMessage
+      tags: [openai]
+      summary: Send a text message and receive a streaming response
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenaiMessageInput"
+      responses:
+        "200":
+          description: SSE stream of assistant text chunks
+          content:
+            text/event-stream: {}
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +613,473 @@ components:
       required:
         - status
 
+    # === WORKFLOWS ===
+    WorkflowNode:
+      type: object
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [http, function, condition, parallel, wait, connector]
+        label:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+        status:
+          type: ["string", "null"]
+          enum: [pending, running, completed, failed, null]
+      required: [id, type, label, config]
+
+    WorkflowEdge:
+      type: object
+      properties:
+        from:
+          type: string
+        to:
+          type: string
+        label:
+          type: ["string", "null"]
+      required: [from, to]
+
+    WorkflowGraph:
+      type: object
+      properties:
+        nodes:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowNode"
+        edges:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkflowEdge"
+      required: [nodes, edges]
+
+    Workflow:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: ["string", "null"]
+        intent:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [active, draft, archived]
+        graph:
+          $ref: "#/components/schemas/WorkflowGraph"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        lastRunAt:
+          type: ["string", "null"]
+          format: date-time
+        runCount:
+          type: integer
+        successCount:
+          type: integer
+        failureCount:
+          type: integer
+      required: [id, name, status, graph, createdAt, updatedAt, runCount, successCount, failureCount]
+
+    WorkflowWithRuns:
+      allOf:
+        - $ref: "#/components/schemas/Workflow"
+        - type: object
+          properties:
+            runs:
+              type: array
+              items:
+                $ref: "#/components/schemas/WorkflowRun"
+          required: [runs]
+
+    WorkflowInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        intent:
+          type: string
+          description: Natural language description of what this workflow should do
+        description:
+          type: string
+      required: [name, intent]
+
+    WorkflowUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        status:
+          type: string
+          enum: [active, draft, archived]
+        graph:
+          $ref: "#/components/schemas/WorkflowGraph"
+
+    # === RUNS ===
+    WorkflowRun:
+      type: object
+      properties:
+        id:
+          type: integer
+        workflowId:
+          type: integer
+        status:
+          type: string
+          enum: [pending, running, completed, failed, repaired]
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: ["string", "null"]
+          format: date-time
+        durationMs:
+          type: ["integer", "null"]
+        error:
+          type: ["string", "null"]
+        nodeStatuses:
+          type: object
+          additionalProperties:
+            type: string
+      required: [id, workflowId, status, startedAt]
+
+    WorkflowRunWithWorkflow:
+      allOf:
+        - $ref: "#/components/schemas/WorkflowRun"
+        - type: object
+          properties:
+            workflowName:
+              type: string
+          required: [workflowName]
+
+    AgentLog:
+      type: object
+      properties:
+        id:
+          type: integer
+        agentName:
+          type: string
+        input:
+          type: string
+        output:
+          type: string
+        tokensUsed:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, agentName, input, output, createdAt]
+
+    WorkflowRunWithLogs:
+      allOf:
+        - $ref: "#/components/schemas/WorkflowRun"
+        - type: object
+          properties:
+            logs:
+              type: array
+              items:
+                $ref: "#/components/schemas/AgentLog"
+          required: [logs]
+
+    WorkflowRunInput:
+      type: object
+      properties:
+        inputs:
+          type: object
+          additionalProperties: true
+
+    # === REPAIR ===
+    RepairInput:
+      type: object
+      properties:
+        runId:
+          type: integer
+        errorContext:
+          type: ["string", "null"]
+      required: [runId]
+
+    RepairResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        patch:
+          type: object
+          additionalProperties: true
+        explanation:
+          type: string
+        newRunId:
+          type: ["integer", "null"]
+      required: [success, explanation]
+
+    RepairHistoryItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        workflowId:
+          type: integer
+        workflowName:
+          type: string
+        runId:
+          type: integer
+        patch:
+          type: object
+          additionalProperties: true
+        success:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, workflowId, workflowName, runId, success, createdAt]
+
+    # === CONNECTORS ===
+    Connector:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        type:
+          type: string
+          enum: [http, stripe, slack, postgresql, s3, email, webhook, custom]
+        description:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [active, inactive, error]
+        config:
+          type: object
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, name, type, status, config, createdAt]
+
+    ConnectorInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        type:
+          type: string
+          enum: [http, stripe, slack, postgresql, s3, email, webhook, custom]
+        description:
+          type: string
+        config:
+          type: object
+          additionalProperties: true
+      required: [name, type, config]
+
+    ConnectorUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+          enum: [active, inactive]
+        config:
+          type: object
+          additionalProperties: true
+
+    ConnectorTestResult:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+        latencyMs:
+          type: ["integer", "null"]
+      required: [success, message]
+
+    # === AGENTS ===
+    AgentChatInput:
+      type: object
+      properties:
+        message:
+          type: string
+        conversationId:
+          type: ["integer", "null"]
+        workflowId:
+          type: ["integer", "null"]
+      required: [message]
+
+    AgentPlanInput:
+      type: object
+      properties:
+        intent:
+          type: string
+          description: Natural language intent to convert into a workflow plan
+        connectorIds:
+          type: array
+          items:
+            type: integer
+      required: [intent]
+
+    WorkflowPlan:
+      type: object
+      properties:
+        goal:
+          type: string
+        entities:
+          type: array
+          items:
+            type: string
+        actions:
+          type: array
+          items:
+            type: string
+        constraints:
+          type: array
+          items:
+            type: string
+        graph:
+          $ref: "#/components/schemas/WorkflowGraph"
+        explanation:
+          type: string
+      required: [goal, entities, actions, constraints, graph, explanation]
+
+    # === DASHBOARD ===
+    DashboardSummary:
+      type: object
+      properties:
+        totalWorkflows:
+          type: integer
+        activeWorkflows:
+          type: integer
+        totalRuns:
+          type: integer
+        successRate:
+          type: number
+        avgDurationMs:
+          type: ["integer", "null"]
+        repairRate:
+          type: number
+        totalConnectors:
+          type: integer
+        runsByStatus:
+          type: object
+          properties:
+            pending:
+              type: integer
+            running:
+              type: integer
+            completed:
+              type: integer
+            failed:
+              type: integer
+            repaired:
+              type: integer
+          required: [pending, running, completed, failed, repaired]
+      required: [totalWorkflows, activeWorkflows, totalRuns, successRate, repairRate, totalConnectors, runsByStatus]
+
+    ActivityItem:
+      type: object
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [run_started, run_completed, run_failed, run_repaired, workflow_created, connector_added]
+        workflowId:
+          type: ["integer", "null"]
+        workflowName:
+          type: ["string", "null"]
+        message:
+          type: string
+        status:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, type, message, createdAt]
+
+    ApiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]
+
+    # === OPENAI ===
+    OpenaiConversation:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, title, createdAt]
+
+    OpenaiMessage:
+      type: object
+      properties:
+        id:
+          type: integer
+        conversationId:
+          type: integer
+        role:
+          type: string
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, conversationId, role, content, createdAt]
+
+    OpenaiConversationInput:
+      type: object
+      properties:
+        title:
+          type: string
+      required: [title]
+
+    OpenaiMessageInput:
+      type: object
+      properties:
+        content:
+          type: string
+      required: [content]
+
+    OpenaiConversationWithMessages:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/OpenaiMessage"
+      required: [id, title, createdAt, messages]
+
+    OpenaiError:
+      type: object
+      properties:
+        error:
+          type: string
+      required: [error]

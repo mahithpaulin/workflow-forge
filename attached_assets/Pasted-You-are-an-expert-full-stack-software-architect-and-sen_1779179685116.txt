@@ -1,0 +1,263 @@
+You are an expert full-stack software architect and senior engineer. You build production-grade, AI-native systems with clean architecture, comprehensive error handling, and enterprise security. You write complete, working code — not stubs or pseudocode.
+
+---
+
+**USER PROMPT**
+
+Build **Workflow Forge** — an AI-native automation platform where users describe operational goals in plain language and the system autonomously designs, deploys, monitors, and repairs execution workflows.
+
+## What You Are Building
+
+A platform that replaces manual workflow design with AI-driven intent understanding and autonomous execution. The human describes *what* they want; the AI figures out *how* to build and run it.
+
+---
+
+## Phase 1: Project Scaffold
+
+Create a monorepo with this structure:
+
+```
+workflow-forge/
+├── apps/
+│   ├── web/              # Next.js frontend
+│   ├── api/              # FastAPI or NestJS backend
+│   ├── worker/           # Temporal workers
+│   ├── ai-orchestrator/  # LangGraph agent system
+│   ├── execution-engine/ # Workflow runtime
+│   ├── connector-runtime/# Integration layer
+│   └── monitoring-service/
+├── packages/
+│   ├── shared-types/
+│   ├── prompts/
+│   ├── ai-utils/
+│   ├── workflow-engine/
+│   └── telemetry/
+├── infrastructure/
+│   ├── docker/
+│   ├── terraform/
+│   └── kubernetes/
+└── ai/
+    ├── planners/
+    ├── agents/
+    ├── evaluators/
+    └── memory/
+```
+
+Initialize with TypeScript (strict mode), ESLint, Prettier, and pnpm workspaces.
+
+---
+
+## Phase 2: Core Backend API
+
+Build a REST API (FastAPI preferred) with these endpoints:
+
+```
+POST /workflow/create   # Accept natural language intent, return workflow plan
+POST /workflow/run      # Execute a workflow by ID
+POST /workflow/repair   # Trigger AI repair on a failed workflow
+GET  /workflow/:id      # Fetch workflow + run history
+POST /agent/chat        # Conversational workflow builder
+```
+
+Include: JWT auth middleware, org-level tenant isolation, rate limiting, and request validation.
+
+---
+
+## Phase 3: Intent Understanding Layer
+
+Build a pipeline that converts raw user input into structured operational intent:
+
+**Input:**
+```
+"When a customer submits a refund request: verify purchase, notify finance, issue refund, update CRM, send confirmation email"
+```
+
+**Output:**
+```json
+{
+  "goal": "refund_automation",
+  "entities": ["customer", "finance_team", "crm"],
+  "actions": ["verify_purchase", "notify_finance", "issue_refund", "update_crm", "send_email"],
+  "constraints": ["refund_limit_check"],
+  "dependencies": { "issue_refund": ["verify_purchase"] }
+}
+```
+
+Pipeline stages: `PromptParser → TaskExtractor → DependencyResolver → ConstraintAnalyzer → WorkflowPlanner`
+
+Use an LLM (GPT-4o or Claude) with structured output / function calling to power each stage.
+
+---
+
+## Phase 4: AI Planning Engine
+
+Build a planner that converts structured intent into an executable DAG:
+
+- Represent workflows as JSON graphs with typed nodes (`http`, `function`, `condition`, `parallel`, `wait`) and directed edges
+- Implement: `TaskPlanner`, `ConnectorSelector`, `RetryPlanner`, `SecurityPlanner`
+- Use a multi-agent debate pattern: `Planner → Validator → Security → Deployment`
+- Output must conform to this schema:
+
+```json
+{
+  "id": "workflow_abc",
+  "nodes": [{ "id": "validate_purchase", "type": "http", "config": { "endpoint": "/orders/check" } }],
+  "edges": [{ "from": "validate_purchase", "to": "issue_refund" }]
+}
+```
+
+---
+
+## Phase 5: Execution Engine
+
+Integrate **Temporal** as the workflow runtime:
+
+- Each workflow node maps to a Temporal Activity
+- The workflow DAG maps to a Temporal Workflow function
+- Implement: automatic retries with backoff, state persistence, parallel branch execution, timeout handling, and event emission on completion/failure
+
+---
+
+## Phase 6: Connector Runtime
+
+Build a typed connector SDK:
+
+```typescript
+export interface ConnectorAction {
+  name: string
+  inputSchema: JSONSchema
+  execute(input: unknown): Promise<ActionResult>
+}
+```
+
+Implement connectors for: **Stripe** (REST), **Slack** (SaaS), **PostgreSQL** (DB), **S3** (file), and a generic HTTP connector. Each connector has `auth.ts`, `actions.ts`, `triggers.ts`, and `schema.ts`.
+
+---
+
+## Phase 7: AI Agent System (LangGraph)
+
+Build a multi-agent coordination system with these agents:
+
+| Agent | Role |
+|---|---|
+| Planner | Generates workflow DAG from intent |
+| Validator | Checks DAG for logical errors |
+| Security | Detects permission/data risks |
+| Repair | Diagnoses and patches failed workflows |
+| Connector | Maps abstract actions to real APIs |
+| Audit | Verifies outputs post-execution |
+
+Wire them using **LangGraph** with defined handoff conditions and shared memory state.
+
+---
+
+## Phase 8: Failure Recovery
+
+Implement an autonomous repair loop:
+
+```
+Failure Event → Context Collection → Repair Agent → Patch Proposal → Sandbox Validation → Hot Redeploy
+```
+
+Handle these failure types programmatically: API timeout (retry), schema mismatch (repair node config), auth expired (token refresh), hallucinated endpoint (connector validation fallback), workflow deadlock (graph rewrite).
+
+---
+
+## Phase 9: Sandbox Execution
+
+All AI-generated code must run in isolation:
+
+- Use **Docker** with restricted syscalls and no network access by default
+- Implement a sandbox runner that accepts code + input, executes in container, returns output or error
+- Validate connector configs and schema transformations in sandbox before live deployment
+
+---
+
+## Phase 10: Memory System
+
+Build a four-tier memory architecture:
+
+- **Short-term** (Redis): active workflow context, session state
+- **Long-term** (Postgres): workflow history, repair logs, user preferences
+- **Semantic** (pgvector): embedding-based retrieval of similar past workflows
+- **Graph** (Neo4j or Postgres JSONB fallback): org structure, API dependency maps
+
+Expose memory via a `MemoryClient` interface used by all agents.
+
+---
+
+## Phase 11: Database Schema
+
+Implement these Postgres tables with proper indexes and foreign keys:
+
+```sql
+workflows (id, org_id, name, graph JSONB, created_at)
+workflow_runs (id, workflow_id, status, started_at, completed_at, error JSONB)
+agent_logs (id, agent_name, input TEXT, output TEXT, tokens_used INT, created_at)
+connectors (id, org_id, type, config JSONB, secret_ref TEXT)
+repair_history (id, workflow_run_id, patch JSONB, success BOOL, created_at)
+```
+
+---
+
+## Phase 12: Event System
+
+Use **Kafka** (or NATS for lighter weight) with these topics:
+
+```
+workflow-events    → workflow.created, workflow.started, workflow.failed, workflow.repaired
+agent-events       → agent.invoked, agent.escalation, agent.completed
+connector-events   → connector.timeout, connector.auth_expired
+repair-events      → repair.triggered, repair.patched, repair.deployed
+```
+
+Emit events from every significant state transition.
+
+---
+
+## Phase 13: Observability
+
+Instrument everything with **OpenTelemetry**:
+
+- Trace every workflow run end-to-end across services
+- Track these metrics: `workflow_success_rate`, `execution_latency_p99`, `ai_plan_accuracy`, `repair_frequency`, `connector_failure_rate`
+- Export to Prometheus; include a Grafana dashboard JSON
+
+---
+
+## Phase 14: Frontend
+
+Build a Next.js app with:
+
+- **AI Chat Builder**: conversational interface to describe and refine workflows
+- **Visual DAG Editor**: React Flow canvas for manual workflow editing
+- **Live Execution View**: real-time node-by-node status via WebSocket
+- **Connector Marketplace**: browsable list of available integrations
+- **Failure Dashboard**: repair history, error logs, AI explanations
+
+Stack: Next.js 14, React Flow, Zustand, Tailwind CSS, shadcn/ui.
+
+---
+
+## Phase 15: Security
+
+Implement across all layers:
+
+- RBAC with org-level tenant isolation (every DB query scoped by `org_id`)
+- Encrypted secret storage via **HashiCorp Vault** integration or AWS Secrets Manager
+- Signed workflow deployments (hash + timestamp verification)
+- Full audit log of every agent action and workflow mutation
+- Sandbox isolation for all AI-generated execution code
+
+---
+
+## Execution Instructions
+
+1. Scaffold the monorepo and confirm structure
+2. Build Phase 2–4 first (API + Intent + Planning) as the core loop
+3. Add Temporal execution (Phase 5) and one working connector (Phase 6)
+4. Layer in agents (Phase 7) and repair (Phase 8)
+5. Add memory, observability, and frontend last
+6. At each phase: write unit tests, include a working Docker Compose config, and document environment variables in `.env.example`
+
+**Do not write stubs. Every function must be implemented. Every API endpoint must be wired. Every agent must have real prompt logic.**
